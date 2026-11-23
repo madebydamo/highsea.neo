@@ -84,6 +84,8 @@
       # rules merged over the standard ones
       alerts ? {},
       exporterEnv ? {},
+      # health check sources (exportarr `source` label) the health alert skips
+      healthIgnore ? [],
       # the app's own key reaches exportarr as API_KEY
       apiKey,
     }: let
@@ -169,8 +171,9 @@
                   # "> 0": a healthy app is one series with value 0 and no
                   # labels of a problem; Bazarr's has no `type` to filter on.
                   # Not UpdateCheck ("New update is available"): the image
-                  # brings the update, on the updater's schedule.
-                  expr = ''count by (host) (${svc}_system_health_issues{${asel}${lib.optionalString (svc != "bazarr") '', type=~"warning|error", source!="UpdateCheck"''}} > 0)'';
+                  # brings the update, on the updater's schedule. Nor the
+                  # app's own healthIgnore sources.
+                  expr = ''count by (host) (${svc}_system_health_issues{${asel}${lib.optionalString (svc != "bazarr") '', type=~"warning|error", source!~"${lib.concatStringsSep "|" (["UpdateCheck"] ++ healthIgnore)}"''}} > 0)'';
                   above = 0;
                   for = "1h";
                   summary = "${title} on {{ $labels.host }} reports {{ printf \"%.0f\" $values.B.Value }} problems on its System → Status page for an hour.";

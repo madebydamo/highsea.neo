@@ -21,6 +21,10 @@
       apiKey = config.neo.services.${name}.apiKey;
       # Counts from Prowlarr's history, not only since the exporter started.
       exporterEnv.PROWLARR__BACKFILL = "true";
+      # Prowlarr tests FlareSolverr by having its browser fetch servarr.com:
+      # one slow VPN exit fails it, and it stays red until the next test.
+      # flaresolverr-monitoring alerts on real failed bot checks instead.
+      healthIgnore = ["IndexerProxyStatusCheck"];
       alerts.indexer-failing = {
         title = "${title}: a search site keeps failing";
         # Share of failed searches per site in the last hour, once there were 5.

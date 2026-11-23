@@ -661,7 +661,9 @@
               FlareSolverr = {
                 fields = {
                   host = "http://${N.flaresolverr}:8191/";
-                  requestTimeout = 60;
+                  # Prowlarr's proxy test drives FlareSolverr's browser to
+                  # servarr.com; behind a VPN that sometimes takes over 60 s.
+                  requestTimeout = 120;
                 };
                 implementation = "FlareSolverr";
                 tags = ["FlareSolverr"];
@@ -816,7 +818,9 @@
         systemd.services.${name} = lib.neo.mkSetupService {
           inherit pkgs name;
           description = "Configure the media apps${plugin.label} (declarr)";
-          containers = map (s: N.${s}) arrContainers;
+          # FlareSolverr too: saving the proxy makes Prowlarr test it, so run
+          # once it answers, and again after it restarts to clear a failed test.
+          containers = map (s: N.${s}) (arrContainers ++ optional (on "flaresolverr") "flaresolverr");
           after = swagAfter;
           wants = swagAfter;
           wantedBy = ["multi-user.target"];
