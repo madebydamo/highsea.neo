@@ -1,7 +1,10 @@
 # Bazarr service implementation.
 # Bazarr reads its settings from config/config.yaml only (no environment
 # overrides), so bazarr-setup writes its API key there, and the address and
-# API key of Sonarr and Radarr (over the subtitles link) when they are on.
+# API key of Sonarr and Radarr (over the subtitles link) when they are on,
+# and the host names Bazarr answers (general.allowed_hosts, its DNS rebinding
+# guard): the app's names behind SWAG, the container name the exporter uses
+# and localhost for the skill's docker exec curl.
 # It restarts Bazarr only when something changed.
 {...}: {
   neoPlugin.modules.bazarr = {
@@ -28,6 +31,13 @@
       sonarr = peer "sonarr";
       radarr = peer "radarr";
       envTemplate = "${name}-setup.env";
+      allowedHosts =
+        [name "localhost"]
+        ++ lib.neo.localDnsNames {
+          domain = config.neo.services.swag.domain or null;
+          subdomains = [cfg.subdomain];
+          inherit (cfg) customDomains;
+        };
       # Sets one connection: yq with the values in the environment.
       connect = app: keyVar: ''
         yq -i '.general.use_${app} = true
@@ -58,7 +68,7 @@
         systemd.services."${name}-setup" = lib.neo.mkSetupService {
           inherit pkgs;
           name = "${name}-setup";
-          description = "Set the API key and the Sonarr/Radarr connection of Bazarr${plugin.label}";
+          description = "Set the API key, allowed host names and the Sonarr/Radarr connection of Bazarr${plugin.label}";
           containers = [name];
           path = [pkgs.yq-go pkgs.coreutils pkgs.systemd];
           retryInterval = 15;
@@ -73,6 +83,8 @@
             trap 'rm -f "$tmp"' EXIT
             cp "$SETTINGS" "$tmp"
             yq -i '.auth.apikey = strenv(BAZARR_APIKEY)' "$tmp"
+            ALLOWED_HOSTS=${escapeShellArg (builtins.toJSON allowedHosts)} \
+              yq -i '.general.allowed_hosts = env(ALLOWED_HOSTS)' "$tmp"
             ${optionalString sonarr.on ''
                 HOST=${sonarr.name} PORT=8989 ${connect "sonarr" "SONARR_APIKEY"}''}
             ${optionalString radarr.on ''

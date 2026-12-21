@@ -51,6 +51,7 @@
               notes = ''
                 Bazarr is reached only through the Neo login page; its API key is for the monitoring and scripts.
                 When Sonarr and Radarr are on, Neo connects Bazarr to them on every start; subtitle languages and providers are set on Bazarr's own page.
+                Neo also sets Bazarr's allowed hosts to its address on this server on every start, so names added there by hand are replaced.
               '';
               privacy = [];
               projectUrl = "https://www.bazarr.media/";
