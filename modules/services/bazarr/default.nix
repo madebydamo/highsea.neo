@@ -6,6 +6,10 @@
 # guard): the app's names behind SWAG, the container name the exporter uses
 # and localhost for the skill's docker exec curl.
 # It restarts Bazarr only when something changed.
+#
+# Sonarr/Radarr base_url: leave empty when there is no reverse-proxy path
+# prefix (TRaSH). Do not force "/": Bazarr rewrites that back to "" on load,
+# so a full-document JSON compare never matches and setup restart-loops.
 {...}: {
   neoPlugin.modules.bazarr = {
     config,
@@ -39,11 +43,21 @@
           inherit (cfg) customDomains;
         };
       # Sets one connection: yq with the values in the environment.
+      # base_url empty = no path prefix (matches what Bazarr persists).
       connect = app: keyVar: ''
         yq -i '.general.use_${app} = true
           | .${app}.ip = strenv(HOST) | .${app}.port = env(PORT)
           | .${app}.apikey = strenv(${keyVar}) | .${app}.ssl = false
-          | .${app}.base_url = "/"' "$tmp"
+          | .${app}.base_url = ""' "$tmp"
+      '';
+      # Treat "" and "/" as the same for Sonarr/Radarr base_url before compare.
+      normalizeBaseUrls = file: ''
+        yq -i '
+          (.sonarr.base_url // "") as $s |
+          (.radarr.base_url // "") as $r |
+          .sonarr.base_url = (if $s == "/" then "" else $s end) |
+          .radarr.base_url = (if $r == "/" then "" else $r end)
+        ' ${file}
       '';
     in {
       config = mkIf cfg.enabled {
@@ -80,7 +94,8 @@
               exit 1
             fi
             tmp="$(mktemp)"
-            trap 'rm -f "$tmp"' EXIT
+            have="$(mktemp)"
+            trap 'rm -f "$tmp" "$have"' EXIT
             cp "$SETTINGS" "$tmp"
             yq -i '.auth.apikey = strenv(BAZARR_APIKEY)' "$tmp"
             ALLOWED_HOSTS=${escapeShellArg (builtins.toJSON allowedHosts)} \
@@ -90,7 +105,11 @@
             ${optionalString radarr.on ''
                 HOST=${radarr.name} PORT=7878 ${connect "radarr" "RADARR_APIKEY"}''}
             # Compare content, not formatting: Bazarr rewrites the file its own way.
-            if [ "$(yq -o=json '.' "$tmp")" = "$(yq -o=json '.' "$SETTINGS")" ]; then
+            # Normalize base_url so "" vs "/" does not restart-loop.
+            cp "$SETTINGS" "$have"
+            ${normalizeBaseUrls "\"$tmp\""}
+            ${normalizeBaseUrls "\"$have\""}
+            if [ "$(yq -o=json '.' "$tmp")" = "$(yq -o=json '.' "$have")" ]; then
               echo "Bazarr settings up to date"
               exit 0
             fi
