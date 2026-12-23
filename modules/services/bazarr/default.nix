@@ -39,12 +39,17 @@
           inherit (cfg) customDomains;
         };
       # Sets one connection: yq with the values in the environment.
+      # base_url "" is "no base path": Bazarr 1.6 saves "/" as "", so writing
+      # "/" made every start look like a change and restart Bazarr in a loop.
       connect = app: keyVar: ''
         yq -i '.general.use_${app} = true
           | .${app}.ip = strenv(HOST) | .${app}.port = env(PORT)
           | .${app}.apikey = strenv(${keyVar}) | .${app}.ssl = false
-          | .${app}.base_url = "/"' "$tmp"
+          | .${app}.base_url = ""' "$tmp"
       '';
+      # The file as JSON, base_url "/" and "" counted as the same (older
+      # Bazarr versions keep "/").
+      normalized = ''yq -o=json '((.sonarr.base_url, .radarr.base_url) | select(. == "/")) = ""' '';
     in {
       config = mkIf cfg.enabled {
         assertions = lib.neo.requireSecrets name cfg ["apiKey"];
@@ -90,7 +95,7 @@
             ${optionalString radarr.on ''
                 HOST=${radarr.name} PORT=7878 ${connect "radarr" "RADARR_APIKEY"}''}
             # Compare content, not formatting: Bazarr rewrites the file its own way.
-            if [ "$(yq -o=json '.' "$tmp")" = "$(yq -o=json '.' "$SETTINGS")" ]; then
+            if [ "$(${normalized}"$tmp")" = "$(${normalized}"$SETTINGS")" ]; then
               echo "Bazarr settings up to date"
               exit 0
             fi
