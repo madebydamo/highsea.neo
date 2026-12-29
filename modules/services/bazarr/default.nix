@@ -63,10 +63,11 @@
         ];
 
         neo.core.secrets.templates.${envTemplate} = {
-          env =
+          env = filterAttrs (_: v: v != null) (
             {BAZARR_APIKEY = cfg.apiKey;}
             // optionalAttrs sonarr.on {SONARR_APIKEY = sonarr.apiKey;}
-            // optionalAttrs radarr.on {RADARR_APIKEY = radarr.apiKey;};
+            // optionalAttrs radarr.on {RADARR_APIKEY = radarr.apiKey;}
+          );
           restartUnits = ["${name}-setup.service"];
         };
 
