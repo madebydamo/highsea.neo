@@ -825,6 +825,7 @@
           wants = swagAfter;
           wantedBy = ["multi-user.target"];
           retryInterval = 30;
+          path = [pkgs.gitMinimal];
           script = ''
             ${prepare}
             echo "Running declarr sync for the media apps"
